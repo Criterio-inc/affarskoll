@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Tegel, Pärs egna verktyg: platta #A9523A, motiv #F5F1E6, accent #2E5A45. Critero Uppdrag / Affärskoll: portfölj med grönt lås. -->
+  <rect width="1024" height="1024" fill="#A9523A"/>
+  <path d="M370 330 V250 Q370 190 430 190 H594 Q654 190 654 250 V330" fill="none" stroke="#F5F1E6" stroke-width="70" stroke-linejoin="round"/>
+  <rect x="90" y="310" width="844" height="560" rx="88" fill="#F5F1E6"/>
+  <line x1="90" y1="560" x2="934" y2="560" stroke="#A9523A" stroke-width="34"/>
+  <rect x="452" y="505" width="120" height="110" rx="30" fill="#2E5A45"/>
+</svg>
