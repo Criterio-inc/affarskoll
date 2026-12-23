@@ -22,6 +22,7 @@ Fritt att forka och driftsätta för eget bruk. MIT-licens.
 - **Tidsrapportering** — veckovy, snabbloggning, kopiera förra veckan, export till CSV/PDF
 - **Aktivitet** — heatmap över loggade timmar, vardagssviter och toppstatistik
 - **Resor** — körjournal med kvittofoton och reseräkning som PDF
+- **Leads** — tavla med drag och släpp, nästa steg med påminnelse och beläggning framåt mot den nivå du behöver för att gå runt
 - **Fakturor** — fakturagenerator med PDF, löpnummerserie, betal-QR, tidrapportbilaga och dubbelfaktureringsskydd; kalkyl för timpris och nya affärer; buffertkalkyl som visar kassan som krävs i en period utan uppdrag och lägsta beläggning för att gå runt
 - **AI-assistent** (tillval) — frågor om din egen data, nya uppdrag och tidloggning i fritext; utan API-nyckel döljs AI-chatten automatiskt och allt annat fungerar som vanligt
 - Kommandopalett (Cmd+K), mörkt läge, mobilanpassad

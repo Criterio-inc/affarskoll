@@ -32,6 +32,9 @@ export const projects = pgTable(
     fixedPrice: numeric("fixed_price"),
     status: text("status").notNull().default("prospekt"), // prospekt | aktiv | avslutad | arkiverad
     pipelineStatus: text("pipeline_status").default("förfrågan"),
+    // Leadtavlan: vad som ska göras härnäst och när
+    nextStep: text("next_step"),
+    nextStepDate: date("next_step_date"),
     workPackages: jsonb("work_packages").default([]),
     // Tilläggstillfällen utöver avtalet (t.ex. extra utbildningsdagar), se ProjectAddOn
     addOns: jsonb("add_ons").default([]),
@@ -193,7 +196,7 @@ export const notifications = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     userId: text("user_id").notNull(),
-    type: text("type").notNull(), // budget_warning | contract_expiry | billing_reminder | weekly_summary
+    type: text("type").notNull(), // budget_warning | contract_expiry | billing_reminder | weekly_summary | lead_followup
     title: text("title").notNull(),
     message: text("message"),
     projectId: uuid("project_id"),

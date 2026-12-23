@@ -3,6 +3,7 @@
 // - Budget warnings (80% / 90%)
 // - Contract expiry (<14 days)
 // - Billing reminders (based on billingDate)
+// - Lead follow-up (next step due)
 // - Weekly summary (at end of week)
 
 import { db } from "@/lib/db";
@@ -12,7 +13,7 @@ import {
   notifications as notificationsTable,
   invoicePackages as invoicePackagesTable,
 } from "@/lib/db/schema";
-import { and, eq, gte, lte } from "drizzle-orm";
+import { and, eq, gte, isNull, lte } from "drizzle-orm";
 import { differenceInCalendarDays, parseISO } from "date-fns";
 
 export interface GenerationResult {
@@ -93,11 +94,13 @@ export async function generateUserNotifications(
     }
   };
 
-  // Load projects + time entries
+  // Load projects + time entries (borttagna uppdrag ska inte ge notiser)
   const userProjects = await db
     .select()
     .from(projectsTable)
-    .where(eq(projectsTable.userId, userId));
+    .where(
+      and(eq(projectsTable.userId, userId), isNull(projectsTable.deletedAt))
+    );
 
   const userEntries = await db
     .select()
@@ -213,6 +216,24 @@ export async function generateUserNotifications(
     } catch {
       // skip invalid dates
     }
+  }
+
+  // 5. LEADS ATT FÖLJA UPP (nästa steg har nått sitt datum)
+  const todaySE = today.toLocaleDateString("sv-SE", {
+    timeZone: "Europe/Stockholm",
+  });
+  for (const lead of userProjects) {
+    if (lead.status !== "prospekt" || lead.pipelineStatus === "förlorad") continue;
+    if (!lead.nextStep || !lead.nextStepDate || lead.nextStepDate > todaySE) continue;
+    const created = await createNotification(
+      userId,
+      "lead_followup",
+      `Följ upp ${lead.customerName}: ${lead.nextStep}`,
+      `Leadet ${lead.title}, planerat ${lead.nextStepDate}.`,
+      lead.id,
+      3
+    );
+    bump("lead_followup", created);
   }
 
   return result;

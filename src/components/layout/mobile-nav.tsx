@@ -6,6 +6,7 @@ import {
   Activity,
   LayoutDashboard,
   Briefcase,
+  Kanban,
   Clock,
   Users,
   Menu,
@@ -31,6 +32,7 @@ const bottomNav = [
 
 const drawerNav = [
   { href: "/", label: "Översikt", icon: LayoutDashboard },
+  { href: "/leads", label: "Leads", icon: Kanban },
   { href: "/uppdrag", label: "Uppdrag", icon: Briefcase },
   { href: "/kunder", label: "Kunder", icon: Users },
   { href: "/tidsrapportering", label: "Tidsrapportering", icon: Clock },

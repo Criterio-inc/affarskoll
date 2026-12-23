@@ -81,6 +81,8 @@ export interface Project {
   fixedPrice?: number;
   status: ProjectStatus;
   pipelineStatus: PipelineStatus;
+  nextStep?: string | null;       // Leadtavlan: vad som ska göras härnäst
+  nextStepDate?: string | null;   // ISO-datum
   workPackages: WorkPackage[];
   addOns?: ProjectAddOn[];
   contractFiles?: ContractFile[];

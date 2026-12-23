@@ -24,6 +24,7 @@ const typeLabels: Record<string, string> = {
   contract_expiry: "Kontrakt",
   billing_reminder: "Fakturering",
   weekly_summary: "Veckosammanfattning",
+  lead_followup: "Lead",
 };
 
 const typeColors: Record<string, string> = {
@@ -31,6 +32,7 @@ const typeColors: Record<string, string> = {
   contract_expiry: "bg-red-500",
   billing_reminder: "bg-blue-500",
   weekly_summary: "bg-green-500",
+  lead_followup: "bg-violet-500",
 };
 
 function timeAgo(iso: string): string {
@@ -172,7 +174,7 @@ export function NotificationBell() {
                   return (
                     <Link
                       key={n.id}
-                      href={`/uppdrag/${n.projectId}`}
+                      href={n.type === "lead_followup" ? "/leads" : `/uppdrag/${n.projectId}`}
                       onClick={() => {
                         handleNotificationClick(n);
                         setOpen(false);

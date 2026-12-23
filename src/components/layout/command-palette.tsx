@@ -7,6 +7,7 @@ import {
   Activity,
   LayoutDashboard,
   Briefcase,
+  Kanban,
   Clock,
   Calculator,
   Users,
@@ -25,6 +26,7 @@ import { useCustomers } from "@/hooks/use-customers";
 
 const pages = [
   { name: "Översikt", href: "/", icon: LayoutDashboard, keywords: "dashboard hem start" },
+  { name: "Leads", href: "/leads", icon: Kanban, keywords: "prospekt pipeline tavla förfrågan uppföljning beläggning" },
   { name: "Uppdrag", href: "/uppdrag", icon: Briefcase, keywords: "projekt" },
   { name: "Nytt uppdrag", href: "/uppdrag/nytt", icon: Plus, keywords: "skapa ny projekt" },
   { name: "Tidsrapportering", href: "/tidsrapportering", icon: Clock, keywords: "tid timmar vecka" },

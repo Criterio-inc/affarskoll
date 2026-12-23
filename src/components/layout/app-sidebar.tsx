@@ -7,6 +7,7 @@ import {
   Activity,
   LayoutDashboard,
   Briefcase,
+  Kanban,
   Clock,
   Users,
   Settings,
@@ -21,6 +22,7 @@ import { NotificationBell } from "./notification-bell";
 
 const navItems = [
   { href: "/", label: "Översikt", icon: LayoutDashboard },
+  { href: "/leads", label: "Leads", icon: Kanban },
   { href: "/uppdrag", label: "Uppdrag", icon: Briefcase },
   { href: "/kunder", label: "Kunder", icon: Users },
   { href: "/tidsrapportering", label: "Tidsrapportering", icon: Clock },
