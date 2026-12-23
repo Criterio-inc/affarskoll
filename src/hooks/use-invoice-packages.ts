@@ -58,7 +58,6 @@ export type NewInvoicePackageInput = {
   vatRate?: number | string;
   vatAmount?: number | string;
   totalInclVat?: number | string;
-  basAccount?: string | null;
   status?: InvoiceStatus;
   issueDate?: string | null;
   dueDate?: string | null;
@@ -176,7 +175,6 @@ export function useMarkInvoicePaid() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["invoice-packages"] });
-      qc.invalidateQueries({ queryKey: ["vat-events"] });
     },
   });
 }

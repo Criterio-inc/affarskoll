@@ -2,7 +2,7 @@
 
 Konsulthantering, tidsrapportering och ekonomisk planering för svenska enmanskonsulter — byggd för vardagen i ett eget aktiebolag.
 
-Affärskoll samlar det en fristående konsult behöver ha koll på: uppdragen, timmarna, fakturorna, momsen och prognosen. Allt räknat efter svenska regler (kommunalskatt, arbetsgivaravgifter, 3:12, milersättning, kvartals-/årsmoms) och med stöd för att fakturera via en förmedlingspartner som tar provision.
+Affärskoll samlar det en fristående konsult behöver ha koll på: kunderna, uppdragen, timmarna, fakturorna och prognosen. Bokföring, moms och skatt lämnas till redovisningsbyrån. Appen har stöd för att fakturera via en förmedlingspartner som tar provision.
 
 Fritt att forka och driftsätta för eget bruk. MIT-licens.
 
@@ -22,8 +22,8 @@ Fritt att forka och driftsätta för eget bruk. MIT-licens.
 - **Tidsrapportering** — veckovy, snabbloggning, kopiera förra veckan, export till CSV/PDF
 - **Aktivitet** — heatmap över loggade timmar, vardagssviter och toppstatistik
 - **Resor** — körjournal med kvittofoton och reseräkning som PDF
-- **Ekonomi** — fakturagenerator med PDF, löpnummerserie, betal-QR, tidrapportbilaga och dubbelfaktureringsskydd; momslogg med deklarationstillfällen; kalkyl för timpris, nettolön och utdelning (3:12); kunskapsbas med vanliga bokföringsscenarier på svensk BAS-kontoplan
-- **AI-assistent** (tillval) — frågor om din egen data och momstolkning i fritext; utan API-nyckel döljs AI-ytorna automatiskt och allt annat fungerar som vanligt
+- **Fakturor** — fakturagenerator med PDF, löpnummerserie, betal-QR, tidrapportbilaga och dubbelfaktureringsskydd; kalkyl för timpris och nya affärer; buffertkalkyl som visar kassan som krävs i en period utan uppdrag och lägsta beläggning för att gå runt
+- **AI-assistent** (tillval) — frågor om din egen data, nya uppdrag och tidloggning i fritext; utan API-nyckel döljs AI-chatten automatiskt och allt annat fungerar som vanligt
 - Kommandopalett (Cmd+K), mörkt läge, mobilanpassad
 
 ## Teknik
@@ -65,7 +65,7 @@ npm run db:push
 npm run dev
 ```
 
-Öppna [http://localhost:3000](http://localhost:3000), logga in och gå till **Inställningar** för att fylla i ditt bolags uppgifter (organisationsnummer, bankgiro, logotyp, skattesatser, eventuell förmedlingspartner).
+Öppna [http://localhost:3000](http://localhost:3000), logga in och gå till **Inställningar** för att fylla i ditt bolags uppgifter (organisationsnummer, bankgiro, logotyp, eventuell förmedlingspartner).
 
 ## Driftsätta på Vercel
 
@@ -88,14 +88,13 @@ src/
     ui/             # shadcn/ui-primitiver
     layout/         # Sidofält, mobilnav, kommandopalett
   hooks/            # React Query-hooks
-  lib/              # Affärslogik (skatt, moms, intäkter, faktura-PDF)
+  lib/              # Affärslogik (intäkter, prissättning, faktura-PDF)
     db/             # Drizzle-schema och klient
-  data/             # Svenska kommunalskatter och momsscenarier
 ```
 
 ## Viktigt att veta
 
-Appen ger **underlag, inte skatterådgivning**. Beräkningarna följer svenska regler efter bästa förmåga, men du ansvarar själv för deklarationer och bedömningar — stäm av med din redovisningsbyrå.
+Appen ger **underlag, inte skatterådgivning**. Bokföring, moms och skatt ligger utanför appen, stäm av med din redovisningsbyrå.
 
 ## Licens
 

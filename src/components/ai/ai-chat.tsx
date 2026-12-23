@@ -58,7 +58,6 @@ export function AiChat() {
       queryClient.invalidateQueries({ queryKey: ["projects"] });
       queryClient.invalidateQueries({ queryKey: ["portfolio"] });
       queryClient.invalidateQueries({ queryKey: ["time-entries"] });
-      queryClient.invalidateQueries({ queryKey: ["vat-events"] });
       queryClient.invalidateQueries({ queryKey: ["invoice-packages"] });
     },
   });

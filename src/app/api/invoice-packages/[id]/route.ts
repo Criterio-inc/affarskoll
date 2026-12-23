@@ -98,8 +98,8 @@ export async function DELETE(
 
     const { id } = await params;
 
-    // Ta bort ev. auto-skapad moms-händelse kopplad till paketet, så
-    // momsloggen inte blir kvar med en föräldralös post.
+    // Äldre fakturor kan ha en momshändelse från den borttagna momsloggen.
+    // Den tas bort med fakturan så att ingen föräldralös post blir kvar.
     await db
       .delete(vatEvents)
       .where(

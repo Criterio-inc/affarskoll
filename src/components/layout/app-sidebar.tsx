@@ -12,7 +12,7 @@ import {
   Settings,
   Moon,
   Sun,
-  Wallet,
+  FileText,
   Car,
 } from "lucide-react";
 import { useTheme } from "next-themes";
@@ -26,7 +26,7 @@ const navItems = [
   { href: "/tidsrapportering", label: "Tidsrapportering", icon: Clock },
   { href: "/aktivitet", label: "Aktivitet", icon: Activity },
   { href: "/resor", label: "Resor", icon: Car },
-  { href: "/ekonomi", label: "Ekonomi", icon: Wallet },
+  { href: "/ekonomi", label: "Fakturor", icon: FileText },
   { href: "/installningar", label: "Inställningar", icon: Settings },
 ];
 

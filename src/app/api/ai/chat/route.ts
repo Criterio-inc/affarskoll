@@ -8,15 +8,9 @@ import {
   calculatorPortfolios,
   timeEntries,
   userSettings,
-  vatEvents,
   invoicePackages,
 } from "@/lib/db/schema";
-import { eq, desc, and, gte, lte } from "drizzle-orm";
-import {
-  searchScenarios,
-  getScenarioByKey,
-  VAT_SCENARIOS,
-} from "@/data/vat-scenarios";
+import { eq, desc } from "drizzle-orm";
 import {
   calculateHoursFromAllocation,
   calculateBreakEvenThreshold,
@@ -27,7 +21,7 @@ import {
 import { AppSettings } from "@/lib/settings";
 import type { PortfolioAssignment } from "@/types/portfolio";
 
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 const SYSTEM_PROMPT = `Du är en AI-assistent inbyggd i Affärskoll, en konsulthanteringsapp för svenska frilansare och konsulter.
 
@@ -64,23 +58,9 @@ När du skapar ett uppdrag OCH användaren vill ha det i portföljen, skapa proj
 
 Bekräfta alltid vad du skapat med en kort sammanfattning.
 
-EKONOMI-MODUL (Fakturor + Momslogg):
-- Fakturor GENERERAS numera i appen (Ekonomi → Fakturor → Ny faktura): löpnummer sätts automatiskt (730, 731 ...), rader byggs från tidsposterna, PDF med tidrapportbilaga laddas ner från fakturasidan. Äldre fakturor kan sakna löpnummer och i stället ha ett externt fakturanummer (externalInvoiceNumber) från ett tidigare bokföringsflöde.
-- Vid frågor om utgifter, moms, BAS-konton — använd ALLTID lookupVatScenario FÖRST för att hitta rätt konto och momsbehandling.
-- Vid moms-händelser där användaren beskriver i fritext: använd lookupVatScenario, sedan createVatEvent.
-- Användaren kör KONTANTMETODEN och har KVARTALSMOMS sedan 2026 — momsen redovisas vid betalningsdatum (eller fakturans momsdatum om satt), inte fakturadatum.
-- Belopp ska alltid anges i SEK. Om användaren nämner USD/EUR — be hen om SEK-beloppet (det som faktiskt drogs på kortet).
-- Vid omvänd skattskyldighet (EU/icke-EU): nettoeffekten på Skatteverket är 0, men händelsen ska ändå loggas.
-- BAS-konton:
-  - 3001 = Försäljning Sverige 25 % moms (default för konsultarvoden)
-  - 6540 = IT-tjänster (för AI-tjänster, SaaS från USA/EU)
-  - 5420 = Programvaror & licenser
-  - 6230 = Datakommunikation (mobil, internet)
-  - 6212 = Mobiltelefon
-  - 4531 = Inköp tjänster icke-EU (omvänd)
-  - 4535 = Inköp tjänster EU (omvänd)
-  - 2614 = Utgående moms omvänd (fiktiv)
-  - 2645 = Beräknad ingående moms inköp utland`;
+FAKTUROR:
+- Fakturor skapas i appen (Fakturor → Ny faktura): löpnumret sätts automatiskt, rader byggs från tidsposterna och PDF med tidrapportbilaga laddas ner från fakturasidan. Äldre fakturor kan sakna löpnummer och i stället ha ett externt fakturanummer (externalInvoiceNumber).
+- Moms, bokföring och skatt sköts av användarens redovisningsbyrå. Hänvisa dit vid sådana frågor.`;
 
 export async function POST(req: Request) {
   // AI är ett tillval — utan nyckel svarar vi tydligt i stället för SDK-krasch
@@ -164,9 +144,11 @@ Dagens datum: ${new Date().toISOString().split("T")[0]}`;
   const modelMessages = await convertToModelMessages(messages);
 
   const result = streamText({
-    model: anthropic("claude-sonnet-4-5-20250929"),
+    model: anthropic("claude-sonnet-5-6"),
     system: SYSTEM_PROMPT + "\n\n" + contextMessage,
     messages: modelMessages,
+    // Modellen tänker alltid, och tankarna räknas in i taket
+    maxOutputTokens: 8000,
     tools: {
       createProject: tool({
         description:
@@ -620,203 +602,6 @@ Dagens datum: ${new Date().toISOString().split("T")[0]}`;
         },
       }),
 
-      // ======================================================================
-      // EKONOMI-VERKTYG
-      // ======================================================================
-
-      lookupVatScenario: tool({
-        description:
-          "Slår upp i kunskapsbasen för att hitta rätt BAS-konto, momsbehandling och bokföringsflöde för en utgift eller inkomst. Använd ALLTID detta först när användaren frågar om hur en utgift ska bokföras eller vilken moms som gäller. Returnerar matchande scenarier med konton, exempel och steg-för-steg-flöde.",
-        inputSchema: z.object({
-          query: z
-            .string()
-            .describe(
-              "Sökord eller fri beskrivning av utgiften, t.ex. 'AI USA', 'Cursor', 'mobilräkning', 'konsult Tyskland'"
-            ),
-        }),
-        execute: async (params) => {
-          const matches = searchScenarios(params.query, 3);
-          if (matches.length === 0) {
-            return {
-              found: false,
-              message: `Hittade inget scenario för "${params.query}". Kunskapsbasen har ${VAT_SCENARIOS.length} scenarier — fråga om något annat eller fyll i manuellt.`,
-            };
-          }
-          return {
-            found: true,
-            scenarios: matches.map((s) => ({
-              key: s.key,
-              title: s.title,
-              category: s.category,
-              vatRate: s.vatRate,
-              reverseCharge: s.reverseCharge,
-              expenseAccount: s.expenseAccount
-                ? `${s.expenseAccount.number} ${s.expenseAccount.name}`
-                : null,
-              vatAccounts: s.vatAccounts.map(
-                (a) => `${a.number} ${a.name}`
-              ),
-              shortDescription: s.shortDescription,
-              flow: s.flow,
-              example: s.example,
-            })),
-          };
-        },
-      }),
-
-      createVatEvent: tool({
-        description:
-          "Skapa en moms-händelse i appens momslogg. Använd EFTER lookupVatScenario så du har rätt konto och momsbehandling. Vid omvänd skattskyldighet (EU/icke-EU): sätt eventType till 'purchase_eu' eller 'purchase_non_eu' så räknar systemet automatiskt utgående och ingående moms (netto 0).",
-        inputSchema: z.object({
-          eventDate: z
-            .string()
-            .describe("Datum för händelsen (YYYY-MM-DD), oftast betalningsdatum"),
-          description: z
-            .string()
-            .describe("Kort beskrivning, t.ex. 'Cursor AI-prenumeration'"),
-          supplier: z.string().optional().describe("Leverantör/kund"),
-          amountSek: z
-            .number()
-            .describe(
-              "Belopp i SEK exkl moms. Användaren ska ALLTID ange SEK-belopp (det som drogs från kortet) — be om det om hen anger USD/EUR."
-            ),
-          vatRate: z
-            .number()
-            .describe("Moms-sats som decimal: 0, 0.06, 0.12, eller 0.25"),
-          eventType: z
-            .enum([
-              "sales",
-              "purchase_se",
-              "purchase_eu",
-              "purchase_non_eu",
-              "reverse_charge",
-              "other",
-            ])
-            .describe("Typ av händelse"),
-          basAccount: z
-            .string()
-            .optional()
-            .describe(
-              "BAS-konto, t.ex. '6540' för IT-tjänster eller '3001' för försäljning"
-            ),
-          scenarioKey: z
-            .string()
-            .optional()
-            .describe(
-              "Nyckel från lookupVatScenario om händelsen matchar ett scenario"
-            ),
-          notes: z.string().optional().describe("Anteckningar"),
-        }),
-        execute: async (params) => {
-          try {
-            const amount = params.amountSek;
-            const rate = params.vatRate;
-            const computed = amount * rate;
-
-            let outgoingVat = 0;
-            let incomingVat = 0;
-            switch (params.eventType) {
-              case "sales":
-                outgoingVat = computed;
-                break;
-              case "purchase_se":
-                incomingVat = computed;
-                break;
-              case "purchase_eu":
-              case "purchase_non_eu":
-              case "reverse_charge":
-                outgoingVat = computed;
-                incomingVat = computed;
-                break;
-            }
-
-            const [created] = await db
-              .insert(vatEvents)
-              .values({
-                userId,
-                eventDate: params.eventDate,
-                description: params.description,
-                supplier: params.supplier ?? null,
-                amountSek: String(amount),
-                vatRate: String(rate),
-                outgoingVat: String(outgoingVat),
-                incomingVat: String(incomingVat),
-                eventType: params.eventType,
-                basAccount: params.basAccount ?? null,
-                scenarioKey: params.scenarioKey ?? null,
-                notes: params.notes ?? null,
-              })
-              .returning();
-
-            return {
-              success: true,
-              event: {
-                id: created.id,
-                date: params.eventDate,
-                description: params.description,
-                amountSek: amount,
-                outgoingVat: Math.round(outgoingVat),
-                incomingVat: Math.round(incomingVat),
-                netToSkv: Math.round(outgoingVat - incomingVat),
-                basAccount: params.basAccount,
-              },
-            };
-          } catch (err: unknown) {
-            const message =
-              err instanceof Error ? err.message : "Okänt fel";
-            return { success: false, error: message };
-          }
-        },
-      }),
-
-      getVatSummary: tool({
-        description:
-          "Hämta moms-saldo för ett visst beskattningsår — utgående moms, ingående moms, och netto att betala till Skatteverket. Använd för frågor som 'hur mycket moms ska jag betala?'.",
-        inputSchema: z.object({
-          year: z
-            .number()
-            .optional()
-            .describe(
-              "Beskattningsår, default = innevarande år"
-            ),
-        }),
-        execute: async (params) => {
-          const year = params.year ?? new Date().getFullYear();
-          const events = await db
-            .select()
-            .from(vatEvents)
-            .where(
-              and(
-                eq(vatEvents.userId, userId),
-                gte(vatEvents.eventDate, `${year}-01-01`),
-                lte(vatEvents.eventDate, `${year}-12-31`)
-              )
-            );
-
-          let totalOutgoing = 0;
-          let totalIncoming = 0;
-          for (const e of events) {
-            totalOutgoing += Number(e.outgoingVat ?? 0);
-            totalIncoming += Number(e.incomingVat ?? 0);
-          }
-          const netToPay = totalOutgoing - totalIncoming;
-
-          return {
-            year,
-            eventCount: events.length,
-            totalOutgoingVat: Math.round(totalOutgoing),
-            totalIncomingVat: Math.round(totalIncoming),
-            netToPay: Math.round(netToPay),
-            interpretation:
-              netToPay > 0
-                ? `Du ska betala ${Math.round(netToPay)} kr till Skatteverket för ${year}. Eftersom du är aktiebolag med kalenderår, årsmoms och utan EU-handel: deklareras "i anslutning till inkomstdeklarationen" — senast omkring 1-17 augusti ${year + 1}.`
-                : netToPay < 0
-                ? `Du har ${Math.abs(Math.round(netToPay))} kr att återfå från Skatteverket för ${year}`
-                : `Momsen tar ut sig själv för ${year} (oftast omvänd skattskyldighet på inköp)`,
-          };
-        },
-      }),
-
       getInvoicePackagesSummary: tool({
         description:
           "Hämta sammanfattning av faktureringspaket — hur många skickade, hur mycket obetalt, etc.",
@@ -878,7 +663,9 @@ Dagens datum: ${new Date().toISOString().split("T")[0]}`;
     stopWhen: stepCountIs(4),
   });
 
-    return result.toUIMessageStreamResponse();
+    // Systemprompten innehåller färsk data och ändras mellan frågorna. Skickas
+    // gamla tankeblock tillbaka avvisar API:t dem, så de lämnar aldrig servern.
+    return result.toUIMessageStreamResponse({ sendReasoning: false });
   } catch (error) {
     console.error("[AI Chat Error]", error);
     return new Response(

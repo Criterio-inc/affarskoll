@@ -30,14 +30,13 @@ const pages = [
   { name: "Tidsrapportering", href: "/tidsrapportering", icon: Clock, keywords: "tid timmar vecka" },
   { name: "Aktivitet", href: "/aktivitet", icon: Activity, keywords: "statistik heatmap svit streak aktiva dagar" },
   { name: "Resor", href: "/resor", icon: Car, keywords: "resa mil km kilometerersättning parkering kvitto utlägg" },
-  { name: "Kalkyl", href: "/ekonomi/kalkyl", icon: Calculator, keywords: "kalkylator jämför nettolön utdelning" },
+  { name: "Kalkyl", href: "/ekonomi/kalkyl", icon: Calculator, keywords: "kalkylator jämför timpris affär" },
+  { name: "Buffert", href: "/ekonomi/buffert", icon: Calculator, keywords: "buffert kassa likviditet beläggning worst case" },
   { name: "Kunder", href: "/kunder", icon: Users, keywords: "kund kontakt" },
-  { name: "Ekonomi — översikt", href: "/ekonomi", icon: Wallet, keywords: "moms faktura kassa" },
-  { name: "Ekonomi — fakturor", href: "/ekonomi/fakturor", icon: FileText, keywords: "fakturapaket faktura invoice" },
-  { name: "Nytt fakturapaket", href: "/ekonomi/fakturor/ny", icon: Plus, keywords: "skapa faktura historiskt" },
-  { name: "Ekonomi — momslogg", href: "/ekonomi/moms", icon: Receipt, keywords: "moms skatteverket vat" },
-  { name: "Ekonomi — kunskap", href: "/ekonomi/kunskap", icon: BookOpen, keywords: "bas konton scenario hjälp" },
-  { name: "Inställningar", href: "/installningar", icon: Settings, keywords: "config skatt kommun moms" },
+  { name: "Fakturor — översikt", href: "/ekonomi", icon: Wallet, keywords: "ekonomi faktura obetalt" },
+  { name: "Alla fakturor", href: "/ekonomi/fakturor", icon: FileText, keywords: "fakturapaket faktura invoice" },
+  { name: "Ny faktura", href: "/ekonomi/fakturor/ny", icon: Plus, keywords: "skapa faktura historiskt" },
+  { name: "Inställningar", href: "/installningar", icon: Settings, keywords: "config företag fakturering" },
 ];
 
 export function CommandPalette() {

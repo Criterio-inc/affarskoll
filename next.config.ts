@@ -5,6 +5,9 @@ const nextConfig: NextConfig = {
     // Kalkylatorn flyttade in under Ekonomi 2026-08-22
     return [
       { source: "/kalkylator", destination: "/ekonomi/kalkyl", permanent: true },
+      // Moms och bokföring sköts av redovisningsbyrån sedan december 2026
+      { source: "/ekonomi/moms", destination: "/ekonomi", permanent: false },
+      { source: "/ekonomi/kunskap", destination: "/ekonomi", permanent: false },
     ];
   },
   experimental: {

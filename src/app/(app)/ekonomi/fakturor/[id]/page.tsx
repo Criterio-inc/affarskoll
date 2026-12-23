@@ -53,9 +53,7 @@ import {
   Pencil,
   Download,
 } from "lucide-react";
-import { BAS_ACCOUNTS } from "@/data/vat-scenarios";
 
-const SALES_ACCOUNTS = ["3001", "3002", "3003", "3004", "3005", "3105", "3106"];
 import {
   useInvoicePackage,
   useUpdateInvoicePackage,
@@ -155,12 +153,10 @@ export default function FakturapaketDetaljPage() {
   const [edit, setEdit] = useState({
     actualAmount: "",
     vatRate: "0.25",
-    basAccount: "3001",
     periodStart: "",
     periodEnd: "",
     issueDate: "",
     dueDate: "",
-    vatDate: "",
     adjustmentReason: "",
     reference: "",
     invoiceText: "",
@@ -173,12 +169,10 @@ export default function FakturapaketDetaljPage() {
     setEdit({
       actualAmount: String(Number(invoice.actualAmount ?? 0)),
       vatRate: String(Number(invoice.vatRate ?? 0.25)),
-      basAccount: invoice.basAccount ?? "3001",
       periodStart: invoice.periodStart ?? "",
       periodEnd: invoice.periodEnd ?? "",
       issueDate: invoice.issueDate ?? "",
       dueDate: invoice.dueDate ?? "",
-      vatDate: invoice.vatDate ?? "",
       adjustmentReason: invoice.adjustmentReason ?? "",
       reference: invoice.buyerDetails?.reference ?? "",
       invoiceText: invoice.invoiceText ?? "",
@@ -346,12 +340,10 @@ export default function FakturapaketDetaljPage() {
         vatRate: String(vatRate),
         vatAmount: String(vatAmount),
         totalInclVat: String(totalInclVat),
-        basAccount: edit.basAccount,
         periodStart: edit.periodStart || null,
         periodEnd: edit.periodEnd || null,
         issueDate: edit.issueDate || null,
         dueDate: edit.dueDate || null,
-        vatDate: edit.vatDate || null,
         adjustmentReason: edit.adjustmentReason || null,
         ...(isGenerated
           ? {
@@ -525,7 +517,7 @@ export default function FakturapaketDetaljPage() {
               <AlertDialogHeader>
                 <AlertDialogTitle>Ta bort fakturapaket?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Detta kan inte ångras. Eventuell auto-skapad moms-händelse tas också bort manuellt — kontrollera momsloggen.
+                  Detta kan inte ångras. Är det den senaste fakturan återanvänds numret på nästa.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
@@ -643,12 +635,6 @@ export default function FakturapaketDetaljPage() {
                 <span>Totalt inkl moms</span>
                 <span>{formatCurrency(Number(invoice.totalInclVat))}</span>
               </div>
-              <p className="text-xs text-muted-foreground pt-2">
-                BAS-konto:{" "}
-                <Badge variant="outline" className="font-mono text-[10px]">
-                  {invoice.basAccount}
-                </Badge>
-              </p>
             </CardContent>
           </Card>
 
@@ -677,16 +663,6 @@ export default function FakturapaketDetaljPage() {
                   <span className="text-muted-foreground">Betald</span>
                   <span className="text-green-600 font-medium">
                     {formatDate(invoice.paidDate)}
-                  </span>
-                </div>
-              )}
-              {invoice.vatDate && (
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">
-                    Momsdatum (redovisas)
-                  </span>
-                  <span className="font-medium">
-                    {formatDate(invoice.vatDate)}
                   </span>
                 </div>
               )}
@@ -851,8 +827,7 @@ export default function FakturapaketDetaljPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Markera som betald</AlertDialogTitle>
             <AlertDialogDescription>
-              Vid kontantmetoden räknas momsen för året då betalningen kom in.
-              När du klickar OK skapas en utgående moms-händelse automatiskt på det datum du anger.
+              Ange dagen då betalningen kom in.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="py-2">
@@ -863,12 +838,6 @@ export default function FakturapaketDetaljPage() {
               onChange={(e) => setPaidDateInput(e.target.value)}
               className="mt-1"
             />
-            {invoice.vatDate && (
-              <p className="text-xs text-amber-700 dark:text-amber-400 mt-2">
-                Momsdatum är satt till {formatDate(invoice.vatDate)} — momsen
-                redovisas på det datumet (arbetsåret), inte betalningsdatumet.
-              </p>
-            )}
           </div>
           <AlertDialogFooter>
             <AlertDialogCancel>Avbryt</AlertDialogCancel>
@@ -885,7 +854,7 @@ export default function FakturapaketDetaljPage() {
           <DialogHeader>
             <DialogTitle>Redigera fakturapaket</DialogTitle>
             <DialogDescription>
-              Justera belopp, datum och redovisning. Moms och total räknas om
+              Justera belopp och datum. Moms och total räknas om
               automatiskt.
             </DialogDescription>
           </DialogHeader>
@@ -968,26 +937,6 @@ export default function FakturapaketDetaljPage() {
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-2">
-                <Label>BAS-konto</Label>
-                <Select
-                  value={edit.basAccount}
-                  onValueChange={(v) =>
-                    setEdit((s) => ({ ...s, basAccount: v }))
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {SALES_ACCOUNTS.map((num) => (
-                      <SelectItem key={num} value={num}>
-                        {num} — {BAS_ACCOUNTS[num as keyof typeof BAS_ACCOUNTS].name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
             </div>
 
             {/* Live-preview moms + total */}
@@ -1062,24 +1011,6 @@ export default function FakturapaketDetaljPage() {
                   }
                 />
               </div>
-            </div>
-
-            <div className="space-y-2 rounded-md border border-blue-500/30 bg-blue-500/5 p-3">
-              <Label>Momsdatum (redovisningsår)</Label>
-              <Input
-                type="date"
-                value={edit.vatDate}
-                onChange={(e) =>
-                  setEdit((s) => ({ ...s, vatDate: e.target.value }))
-                }
-              />
-              <p className="text-xs text-muted-foreground">
-                Lämna tomt för normal hantering (momsen redovisas på
-                betalningsdatum vid kontantmetoden). Sätt t.ex. <strong>31 dec</strong> för
-                decemberarbete som faktureras/betalas året efter — då bokförs
-                kundfordran och momsen på arbetsåret. Momsdatumet styr vilket
-                kvartal/år momshändelsen hamnar i.
-              </p>
             </div>
 
             <div className="space-y-2">

@@ -1,6 +1,8 @@
 // App settings type definitions and defaults for Swedish consulting
 // Pure utility - no localStorage, no side effects. Persistence is handled by the database layer.
 
+import type { BufferPlan } from "@/lib/buffer-plan";
+
 export interface AppSettings {
   // Business parameters
   // Förmedlingspartner (mellanhand som tar provision på uppdragen).
@@ -25,11 +27,6 @@ export interface AppSettings {
   // Tax rates
   employerTaxRate: number;
   vatRate: number;
-  municipalTaxRate: number;
-  municipality: string;
-  // Statlig inkomstskatt (L4)
-  stateTaxThreshold: number;   // SEK/year brytpunkt (2026 ~614 000)
-  stateTaxRate: number;        // Decimal (0.20 = 20%)
 
   // Annual planning
   targetBillableHoursPerYear: number;
@@ -75,9 +72,6 @@ export interface AppSettings {
   sickLeaveHoursPerYear: number;
   applyAbsenceDeductions: boolean;
 
-  // Tax optimization
-  dividendLimit: number;
-
   // Resor / milersättning (kr per km). 2,50 kr/km = 25 kr/mil (skattefri nivå 2023+)
   mileageRatePerKm: number;
   // Tjänsteställe (t.ex. "Åsa (hemmet)"). Visas i reseräkningsunderlaget.
@@ -85,18 +79,8 @@ export interface AppSettings {
 
   // Likviditet — ingående kassa för runway-beräkning på dashboard
   cashBuffer: number;
-
-  // Företagsuppgifter (Skatteverket)
-  fSkattFromDate: string;             // ISO date — fr.o.m. F-skatt godkänd
-  vatRegisteredFromDate: string;      // ISO date — fr.o.m. momsregistrerad
-  employerRegisteredFromDate: string; // ISO date — fr.o.m. arbetsgivare
-  vatReportingPeriod: 'monthly' | 'quarterly' | 'yearly'; // momsdeklarationens periodicitet
-  vatQuarterlyFromYear: number | null; // året man övergick till kvartalsmoms (Q1+Q2 buntas det året)
-  vatAccountingMethod: 'cash' | 'invoice'; // bokslutsmetoden / faktureringsmetoden
-  fiscalYearStart: string;            // MM-DD format, t.ex. "01-01"
-  fiscalYearEnd: string;              // MM-DD format, t.ex. "12-31"
-  sniCode: string;                    // SNI-kod, t.ex. "70.200"
-  sniName: string;                    // Verksamhetsbeskrivning
+  // Buffertkalkylen (Fakturor → Buffert). null = inte ifylld ännu.
+  bufferPlan: BufferPlan | null;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -114,10 +98,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   reportFooter: '',
   employerTaxRate: 0.3142,
   vatRate: 0.25,
-  municipalTaxRate: 0.3208,
-  municipality: 'Stockholm',
-  stateTaxThreshold: 614000,
-  stateTaxRate: 0.20,
   targetBillableHoursPerYear: 1400,
   targetWeeklyHours: 40,
   workDaysPerWeek: 5,
@@ -148,21 +128,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   internalTimeHoursPerYear: 150,
   sickLeaveHoursPerYear: 40,
   applyAbsenceDeductions: true,
-  dividendLimit: 204325, // 2026 3:12 gransbelopp
   mileageRatePerKm: 2.5, // 25 kr/mil
   homeBaseLabel: 'Hemmet',
   cashBuffer: 0,
-  // Företagsuppgifter (Skatteverket) — fylls i under Inställningar
-  fSkattFromDate: '',
-  vatRegisteredFromDate: '',
-  employerRegisteredFromDate: '',
-  vatReportingPeriod: 'yearly',
-  vatQuarterlyFromYear: null,
-  vatAccountingMethod: 'cash',
-  fiscalYearStart: '01-01',
-  fiscalYearEnd: '12-31',
-  sniCode: '',
-  sniName: '',
+  bufferPlan: null,
 };
 
 /**

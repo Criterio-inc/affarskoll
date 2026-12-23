@@ -7,17 +7,15 @@ import { PageHeader } from "@/components/ui/page-header";
 import {
   LayoutDashboard,
   FileText,
-  Receipt,
   Calculator,
-  BookOpen,
+  PiggyBank,
 } from "lucide-react";
 
 const tabs = [
   { href: "/ekonomi", label: "Översikt", icon: LayoutDashboard, exact: true },
-  { href: "/ekonomi/fakturor", label: "Fakturor", icon: FileText },
-  { href: "/ekonomi/moms", label: "Momslogg", icon: Receipt },
+  { href: "/ekonomi/fakturor", label: "Alla fakturor", icon: FileText },
   { href: "/ekonomi/kalkyl", label: "Kalkyl", icon: Calculator },
-  { href: "/ekonomi/kunskap", label: "Kunskap", icon: BookOpen },
+  { href: "/ekonomi/buffert", label: "Buffert", icon: PiggyBank },
 ];
 
 export default function EkonomiLayout({
@@ -30,13 +28,13 @@ export default function EkonomiLayout({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Ekonomi"
-        description="Fakturor, momslogg, kalkyl och kunskapsstöd"
+        title="Fakturor"
+        description="Fakturera arbetad tid och räkna på nya affärer"
       />
 
       {/* Tabs */}
       <nav
-        aria-label="Ekonomi-flikar"
+        aria-label="Fakturaflikar"
         className="flex flex-wrap gap-2 border-b"
       >
         {tabs.map((tab) => {

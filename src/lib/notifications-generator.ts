@@ -11,16 +11,9 @@ import {
   timeEntries as timeEntriesTable,
   notifications as notificationsTable,
   invoicePackages as invoicePackagesTable,
-  userSettings as userSettingsTable,
 } from "@/lib/db/schema";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { differenceInCalendarDays, parseISO } from "date-fns";
-import { getSafeSettings, type AppSettings } from "@/lib/settings";
-import {
-  getVatOccasions,
-  nextUpcomingOccasion,
-  formatDeadlineSv,
-} from "@/lib/vat";
 
 export interface GenerationResult {
   created: number;
@@ -28,14 +21,19 @@ export interface GenerationResult {
   types: Record<string, number>;
 }
 
-/** Returns true if a similar notification already exists for this user (unread, last 7 days). */
+/**
+ * True om samma notis (typ, uppdrag och rubrik) redan skapats inom perioden.
+ * Även lästa räknas, annars kommer notisen tillbaka så fort den har lästs.
+ */
 async function hasRecentSimilar(
   userId: string,
   type: string,
-  projectId: string | null
+  title: string,
+  projectId: string | null,
+  windowDays: number
 ): Promise<boolean> {
   const since = new Date();
-  since.setDate(since.getDate() - 7);
+  since.setDate(since.getDate() - windowDays);
 
   const existing = await db
     .select()
@@ -44,13 +42,12 @@ async function hasRecentSimilar(
       and(
         eq(notificationsTable.userId, userId),
         eq(notificationsTable.type, type),
+        eq(notificationsTable.title, title),
         gte(notificationsTable.createdAt, since)
       )
     );
 
-  return existing.some(
-    (n) => (n.projectId ?? null) === (projectId ?? null) && !n.read
-  );
+  return existing.some((n) => (n.projectId ?? null) === (projectId ?? null));
 }
 
 async function createNotification(
@@ -58,9 +55,11 @@ async function createNotification(
   type: string,
   title: string,
   message: string,
-  projectId: string | null
+  projectId: string | null,
+  windowDays = 7
 ): Promise<boolean> {
-  if (await hasRecentSimilar(userId, type, projectId)) return false;
+  if (await hasRecentSimilar(userId, type, title, projectId, windowDays))
+    return false;
   await db.insert(notificationsTable).values({
     userId,
     type,
@@ -126,7 +125,8 @@ export async function generateUserNotifications(
         "budget_critical",
         `Budget 90%: ${project.title}`,
         `${used.toFixed(1)} av ${budgeted} timmar använda (${Math.round(pct)}%).`,
-        project.id
+        project.id,
+        30
       );
       bump("budget_critical", created);
     } else if (pct >= 80) {
@@ -135,7 +135,8 @@ export async function generateUserNotifications(
         "budget_warning",
         `Budget 80%: ${project.title}`,
         `${used.toFixed(1)} av ${budgeted} timmar använda (${Math.round(pct)}%).`,
-        project.id
+        project.id,
+        30
       );
       bump("budget_warning", created);
     }
@@ -153,7 +154,8 @@ export async function generateUserNotifications(
           "contract_expiry",
           `Uppdrag avslutas snart: ${project.title}`,
           `Slutdatum om ${daysLeft} dagar (${project.endDate}). Dags för förlängning eller avslut?`,
-          project.id
+          project.id,
+          14
         );
         bump("contract_expiry", created);
       }
@@ -186,71 +188,7 @@ export async function generateUserNotifications(
     }
   }
 
-  // 4. MOMS-PÅMINNELSE (period-medveten: kvartal eller helår)
-  const [settingsRow] = await db
-    .select()
-    .from(userSettingsTable)
-    .where(eq(userSettingsTable.userId, userId));
-  const vatSettings = getSafeSettings(
-    (settingsRow?.settings ?? null) as Partial<AppSettings> | null
-  );
-  const todayIso = today.toISOString().slice(0, 10);
-
-  if (vatSettings.vatReportingPeriod === "quarterly") {
-    // Titta på i år + nästa år (Q4 deklareras i februari året efter).
-    const occasions = [
-      ...getVatOccasions(
-        today.getFullYear(),
-        "quarterly",
-        vatSettings.vatQuarterlyFromYear
-      ),
-      ...getVatOccasions(
-        today.getFullYear() + 1,
-        "quarterly",
-        vatSettings.vatQuarterlyFromYear
-      ),
-    ];
-    const next = nextUpcomingOccasion(occasions, todayIso);
-    if (next) {
-      const daysLeft = differenceInCalendarDays(parseISO(next.deadline), today);
-      // Påminn inom ca 25 dagar före deadline.
-      if (daysLeft >= 0 && daysLeft <= 25) {
-        const created = await createNotification(
-          userId,
-          "vat_reminder",
-          `Snart dags att momsdeklarera (${next.label})`,
-          `Momsdeklarationen för ${next.label} ska lämnas senast ${formatDeadlineSv(
-            next.deadline
-          )} — om ${daysLeft} dagar. Kontrollera momsloggen under Ekonomi.`,
-          null
-        );
-        if (created) {
-          result.created++;
-          result.types.vat_reminder = (result.types.vat_reminder ?? 0) + 1;
-        }
-      }
-    }
-  } else if (vatSettings.vatReportingPeriod === "yearly") {
-    // Aktiebolag med kalenderår + årsmoms utan EU-handel: deklarationen lämnas
-    // i anslutning till INK2. Deadline ~1-17 augusti. Varna i juni–juli.
-    const month = today.getMonth(); // 0-indexed
-    if (month === 5 || month === 6) {
-      const declarationYear = today.getFullYear() - 1;
-      const created = await createNotification(
-        userId,
-        "vat_reminder",
-        `Snart deadline för momsdeklaration ${declarationYear}`,
-        `Eftersom du är aktiebolag med årsmoms och utan EU-handel ska momsen för ${declarationYear} deklareras i anslutning till INK2 — senast omkring 1–17 augusti. Kontrollera momsloggen under Ekonomi.`,
-        null
-      );
-      if (created) {
-        result.created++;
-        result.types.vat_reminder = (result.types.vat_reminder ?? 0) + 1;
-      }
-    }
-  }
-
-  // 5. OBETALDA FAKTUROR (skickade men ej betalda > 30 dagar förfallna)
+  // 4. OBETALDA FAKTUROR (skickade men ej betalda > 30 dagar förfallna)
   const allInvoices = await db
     .select()
     .from(invoicePackagesTable)
@@ -333,7 +271,8 @@ export async function generateWeeklySummary(
     "weekly_summary",
     `Veckosammanfattning`,
     `${totalHours.toFixed(1)}h totalt, ${billableHours.toFixed(1)}h debiterbart, ca ${Math.round(grossRevenue).toLocaleString("sv-SE")} kr bruttointäkt.`,
-    null
+    null,
+    3 // veckojobbet: spärra bara dubbelkörning, inte nästa vecka
   );
 
   if (created) {

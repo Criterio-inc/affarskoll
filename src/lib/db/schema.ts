@@ -292,6 +292,8 @@ export const invoicePackages = pgTable(
 
 // ============================================================================
 // VAT EVENTS (Moms-händelser — utgående och ingående moms)
+// Momsloggen togs bort ur appen i december 2026. Tabellen ligger kvar så att
+// historiken bevaras och db:push inte föreslår att den raderas.
 // ============================================================================
 
 export const vatEvents = pgTable(

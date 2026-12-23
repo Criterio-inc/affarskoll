@@ -22,13 +22,7 @@ import {
   DEFAULT_SETTINGS,
   deriveTargetBillableHoursPerYear,
 } from "@/lib/settings";
-import {
-  getMunicipalitiesSorted,
-  getMunicipalityByName,
-} from "@/data/municipalities";
-import { calculateFullTaxBreakdown } from "@/lib/swedish-tax";
 import { TrashCard } from "@/components/installningar/trash-card";
-import { formatCurrency } from "@/lib/utils";
 import {
   Save,
   Loader2,
@@ -76,27 +70,6 @@ export default function InstallningarPage() {
     }
   }, [settings]);
 
-  const municipalities = useMemo(() => getMunicipalitiesSorted(), []);
-
-  // Live net salary preview (L3 + L4)
-  const netSalaryBreakdown = useMemo(
-    () =>
-      calculateFullTaxBreakdown(
-        form.monthlySalaryGross,
-        form.employerTaxRate,
-        form.municipalTaxRate,
-        form.stateTaxThreshold,
-        form.stateTaxRate
-      ),
-    [
-      form.monthlySalaryGross,
-      form.employerTaxRate,
-      form.municipalTaxRate,
-      form.stateTaxThreshold,
-      form.stateTaxRate,
-    ]
-  );
-
   // Derived billable hours breakdown (L1 / Fas 2.4)
   const derivedBillable = useMemo(() => {
     const workingWeeks = Math.max(0, 52 - form.vacationWeeks);
@@ -115,18 +88,6 @@ export default function InstallningarPage() {
   ) => {
     setForm((prev) => ({ ...prev, [key]: value }));
     setHasChanges(true);
-  };
-
-  const handleMunicipalityChange = (name: string) => {
-    const municipality = getMunicipalityByName(name);
-    if (municipality) {
-      setForm((prev) => ({
-        ...prev,
-        municipality: municipality.name,
-        municipalTaxRate: municipality.taxRate / 100,
-      }));
-      setHasChanges(true);
-    }
   };
 
   const toggleVacationMonth = (month: string) => {
@@ -220,8 +181,6 @@ export default function InstallningarPage() {
     input.click();
   };
 
-  const selectedMunicipality = getMunicipalityByName(form.municipality);
-
   if (isLoading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
@@ -234,7 +193,7 @@ export default function InstallningarPage() {
     <div className="space-y-6">
       <PageHeader
         title="Inställningar"
-        description="Konfigurera dina affärsparametrar och skattesatser"
+        description="Företag, fakturering och planering"
         actions={
           hasChanges ? (
             <Button onClick={handleSave} disabled={updateSettings.isPending}>
@@ -370,53 +329,17 @@ export default function InstallningarPage() {
                 }
               />
             </div>
-
-            {/* Live nettolön-preview (L3 + L4) */}
-            <div className="rounded-lg border bg-muted/30 p-3 space-y-1.5 text-sm">
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Bruttolön</span>
-                <span>{formatCurrency(netSalaryBreakdown.grossSalary)}</span>
-              </div>
-              <div className="flex justify-between text-xs">
-                <span className="text-muted-foreground">
-                  &minus; Kommunalskatt ({(form.municipalTaxRate * 100).toFixed(2)}%)
-                </span>
-                <span>&minus;{formatCurrency(netSalaryBreakdown.municipalTax)}</span>
-              </div>
-              {netSalaryBreakdown.stateTax > 0 && (
-                <div className="flex justify-between text-xs">
-                  <span className="text-muted-foreground">
-                    &minus; Statlig skatt ({(form.stateTaxRate * 100).toFixed(0)}%)
-                  </span>
-                  <span>&minus;{formatCurrency(netSalaryBreakdown.stateTax)}</span>
-                </div>
-              )}
-              <div className="flex justify-between text-xs">
-                <span className="text-muted-foreground">
-                  + Jobbskatteavdrag
-                </span>
-                <span>+{formatCurrency(netSalaryBreakdown.jobbskatteavdrag)}</span>
-              </div>
-              <Separator className="my-1" />
-              <div className="flex justify-between font-semibold">
-                <span>Nettolön (ca)</span>
-                <span>{formatCurrency(netSalaryBreakdown.netSalary)}</span>
-              </div>
-              <p className="text-xs text-muted-foreground pt-1">
-                Inklusive statlig skatt och jobbskatteavdrag
-              </p>
-            </div>
           </CardContent>
         </Card>
 
-        {/* Card 2: Skattesatser */}
+        {/* Card 2: Avgifter och moms */}
         <Card>
           <CardHeader>
             <CardTitle className="text-lg flex items-center gap-2">
               <Receipt className="w-5 h-5" />
-              Skattesatser
+              Avgifter och moms
             </CardTitle>
-            <CardDescription>Arbetsgivaravgift, moms och kommunalskatt</CardDescription>
+            <CardDescription>Arbetsgivaravgift i kostnadsprognosen och moms på fakturor</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
@@ -438,78 +361,6 @@ export default function InstallningarPage() {
                 value={Math.round(form.vatRate * 100)}
                 onChange={(e) =>
                   updateField("vatRate", Number(e.target.value) / 100)
-                }
-              />
-            </div>
-            <Separator />
-            <div className="space-y-2">
-              <Label>Kommun</Label>
-              <Select
-                value={form.municipality}
-                onValueChange={handleMunicipalityChange}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Välj kommun" />
-                </SelectTrigger>
-                <SelectContent>
-                  {municipalities.map((m) => (
-                    <SelectItem key={m.name} value={m.name}>
-                      {m.name} ({m.taxRate}%)
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            {selectedMunicipality && (
-              <div className="rounded-lg border p-3 space-y-1 text-sm">
-                <p className="font-medium">{selectedMunicipality.name}</p>
-                <p className="text-muted-foreground">
-                  Län: {selectedMunicipality.county}
-                </p>
-                <div className="grid grid-cols-2 gap-2 mt-2 text-xs">
-                  <div className="flex justify-between">
-                    <span>Kommunalskatt:</span>
-                    <span>{selectedMunicipality.municipalTax}%</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Regionskatt:</span>
-                    <span>{selectedMunicipality.regionTax}%</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Begravningsavgift:</span>
-                    <span>{selectedMunicipality.burialFee}%</span>
-                  </div>
-                  <div className="flex justify-between font-medium">
-                    <span>Totalt:</span>
-                    <span>{selectedMunicipality.taxRate}%</span>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Statlig skatt (L4) */}
-            <Separator />
-            <div className="space-y-2">
-              <Label>Statlig skatt: brytpunkt (SEK/år)</Label>
-              <Input
-                type="number"
-                value={form.stateTaxThreshold}
-                onChange={(e) =>
-                  updateField("stateTaxThreshold", Number(e.target.value))
-                }
-              />
-              <p className="text-xs text-muted-foreground">
-                2026 ca 614 000 kr. Lön över detta beskattas extra.
-              </p>
-            </div>
-            <div className="space-y-2">
-              <Label>Statlig skattesats (%)</Label>
-              <Input
-                type="number"
-                step="1"
-                value={Math.round(form.stateTaxRate * 100)}
-                onChange={(e) =>
-                  updateField("stateTaxRate", Number(e.target.value) / 100)
                 }
               />
             </div>
@@ -829,19 +680,6 @@ export default function InstallningarPage() {
                 }
               />
             </div>
-            <div className="space-y-2">
-              <Label>3:12 gränsbelopp (SEK)</Label>
-              <Input
-                type="number"
-                value={form.dividendLimit}
-                onChange={(e) =>
-                  updateField("dividendLimit", Number(e.target.value))
-                }
-              />
-              <p className="text-xs text-muted-foreground">
-                Maximal utdelning med 20% skatt
-              </p>
-            </div>
           </CardContent>
         </Card>
 
@@ -1034,165 +872,6 @@ export default function InstallningarPage() {
         {/* Card 8: Papperskorg (soft-deleted projekt) */}
         <TrashCard />
 
-        {/* Card 7: Företagsuppgifter (Skatteverket) */}
-        <Card className="md:col-span-2">
-          <CardHeader>
-            <CardTitle className="text-lg flex items-center gap-2">
-              <Briefcase className="w-5 h-5" />
-              Företagsuppgifter (Skatteverket)
-            </CardTitle>
-            <CardDescription>
-              Information från Skatteverket — påverkar moms-beräkningen och deklarationspåminnelser
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid sm:grid-cols-3 gap-4">
-              <div className="space-y-2">
-                <Label>F-skatt fr.o.m.</Label>
-                <Input
-                  type="date"
-                  value={form.fSkattFromDate}
-                  onChange={(e) =>
-                    updateField("fSkattFromDate", e.target.value)
-                  }
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>Momsregistrerad fr.o.m.</Label>
-                <Input
-                  type="date"
-                  value={form.vatRegisteredFromDate}
-                  onChange={(e) =>
-                    updateField("vatRegisteredFromDate", e.target.value)
-                  }
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>Arbetsgivare fr.o.m.</Label>
-                <Input
-                  type="date"
-                  value={form.employerRegisteredFromDate}
-                  onChange={(e) =>
-                    updateField("employerRegisteredFromDate", e.target.value)
-                  }
-                />
-              </div>
-            </div>
-
-            <div className="grid sm:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label>Momsdeklaration: period</Label>
-                <Select
-                  value={form.vatReportingPeriod}
-                  onValueChange={(v) =>
-                    updateField(
-                      "vatReportingPeriod",
-                      v as AppSettings["vatReportingPeriod"]
-                    )
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="monthly">Månadsvis</SelectItem>
-                    <SelectItem value="quarterly">Kvartalsvis</SelectItem>
-                    <SelectItem value="yearly">Helt beskattningsår</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label>Redovisningsmetod</Label>
-                <Select
-                  value={form.vatAccountingMethod}
-                  onValueChange={(v) =>
-                    updateField(
-                      "vatAccountingMethod",
-                      v as AppSettings["vatAccountingMethod"]
-                    )
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="cash">
-                      Bokslutsmetoden (kontantmetoden)
-                    </SelectItem>
-                    <SelectItem value="invoice">Faktureringsmetoden</SelectItem>
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">
-                  {form.vatAccountingMethod === "cash"
-                    ? "Moms räknas vid betalningsdatum (vanligast för småbolag)"
-                    : "Moms räknas vid fakturadatum"}
-                </p>
-              </div>
-            </div>
-
-            {form.vatReportingPeriod === "quarterly" && (
-              <div className="space-y-2 sm:max-w-xs">
-                <Label>Övergångsår till kvartalsmoms (valfritt)</Label>
-                <Input
-                  type="number"
-                  placeholder="t.ex. 2026"
-                  value={form.vatQuarterlyFromYear ?? ""}
-                  onChange={(e) =>
-                    updateField(
-                      "vatQuarterlyFromYear",
-                      e.target.value ? Number(e.target.value) : null
-                    )
-                  }
-                />
-                <p className="text-xs text-muted-foreground">
-                  Året du gick från årsmoms till kvartalsmoms. Det året
-                  deklareras Q1 och Q2 tillsammans senast 17 augusti.
-                </p>
-              </div>
-            )}
-
-            <div className="grid sm:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label>Räkenskapsår start (MM-DD)</Label>
-                <Input
-                  placeholder="01-01"
-                  value={form.fiscalYearStart}
-                  onChange={(e) =>
-                    updateField("fiscalYearStart", e.target.value)
-                  }
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>Räkenskapsår slut (MM-DD)</Label>
-                <Input
-                  placeholder="12-31"
-                  value={form.fiscalYearEnd}
-                  onChange={(e) => updateField("fiscalYearEnd", e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="grid sm:grid-cols-3 gap-4">
-              <div className="space-y-2">
-                <Label>SNI-kod</Label>
-                <Input
-                  placeholder="70.200"
-                  value={form.sniCode}
-                  onChange={(e) => updateField("sniCode", e.target.value)}
-                />
-              </div>
-              <div className="space-y-2 sm:col-span-2">
-                <Label>Verksamhet</Label>
-                <Input
-                  placeholder="Konsultverksamhet avseende företags organisation"
-                  value={form.sniName}
-                  onChange={(e) => updateField("sniName", e.target.value)}
-                />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
         {/* Card 8: Rapportutseende (PDF) */}
         <Card className="md:col-span-2">
           <CardHeader>
@@ -1231,7 +910,7 @@ export default function InstallningarPage() {
                   }
                 />
                 <p className="text-xs text-muted-foreground">
-                  Visas längst ned på varje sida, intill genereringsdatumet.
+                  Visas längst ned på varje sida, intill sidnumret.
                 </p>
               </div>
             </div>

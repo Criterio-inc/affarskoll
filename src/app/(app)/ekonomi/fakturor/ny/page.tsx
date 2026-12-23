@@ -42,7 +42,6 @@ import {
 } from "@/hooks/use-invoice-packages";
 import { useSettings } from "@/hooks/use-settings";
 import { getSafeSettings } from "@/lib/settings";
-import { BAS_ACCOUNTS } from "@/data/vat-scenarios";
 import { formatCurrency } from "@/lib/utils";
 import {
   isBillableCategory,
@@ -68,8 +67,6 @@ import {
   INVOICE_NUMBER_STEP,
 } from "@/types/invoice";
 import { toast } from "sonner";
-
-const SALES_ACCOUNTS = ["3001", "3002", "3003", "3004", "3005", "3105", "3106"];
 
 type Mode = "current" | "historical";
 
@@ -97,7 +94,6 @@ export default function NyttFakturapaketPage() {
   const [actualAmount, setActualAmount] = useState<string>("");
   const [adjustmentReason, setAdjustmentReason] = useState<string>("");
   const [vatRate, setVatRate] = useState<string>("0.25");
-  const [basAccount, setBasAccount] = useState<string>("3001");
   const [issueDate, setIssueDate] = useState<string>(
     new Date().toISOString().slice(0, 10)
   );
@@ -253,8 +249,15 @@ export default function NyttFakturapaketPage() {
   const [addOnsTouched, setAddOnsTouched] = useState(false);
   useEffect(() => {
     if (addOnsTouched) return;
-    setSelectedAddOnIds(
-      openAddOns.filter((a) => !!periodEnd && a.date <= periodEnd).map((a) => a.id)
+    const next = openAddOns
+      .filter((a) => !!periodEnd && a.date <= periodEnd)
+      .map((a) => a.id);
+    // Behåll samma lista när inget ändrats, annars ritas sidan om i en
+    // oändlig slinga medan fakturorna laddas.
+    setSelectedAddOnIds((prev) =>
+      prev.length === next.length && prev.every((id, i) => id === next[i])
+        ? prev
+        : next
     );
   }, [openAddOns, periodEnd, addOnsTouched]);
   const selectedAddOns = openAddOns.filter((a) => selectedAddOnIds.includes(a.id));
@@ -491,7 +494,6 @@ export default function NyttFakturapaketPage() {
         vatRate: vatRateNum,
         vatAmount,
         totalInclVat,
-        basAccount,
         issueDate: issueDate || null,
         dueDate: dueDate || null,
         externalInvoiceNumber: externalInvoiceNumber || null,
@@ -967,7 +969,7 @@ export default function NyttFakturapaketPage() {
           <Card>
             <CardHeader>
               <CardTitle className="text-base">
-                {mode === "current" ? "Moms & konto" : "Belopp"}
+                {mode === "current" ? "Moms" : "Belopp"}
               </CardTitle>
               <CardDescription>
                 {mode === "current"
@@ -1024,21 +1026,6 @@ export default function NyttFakturapaketPage() {
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-2">
-                  <Label>BAS-konto</Label>
-                  <Select value={basAccount} onValueChange={setBasAccount}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {SALES_ACCOUNTS.map((num) => (
-                        <SelectItem key={num} value={num}>
-                          {num} — {BAS_ACCOUNTS[num as keyof typeof BAS_ACCOUNTS].name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
               </div>
             </CardContent>
           </Card>
@@ -1091,16 +1078,13 @@ export default function NyttFakturapaketPage() {
                   {isAlreadyPaid && (
                     <div className="space-y-2 rounded-md border bg-green-500/5 border-green-500/30 p-3">
                       <Label className="text-sm">
-                        Betalningsdatum (avgör momsår med kontantmetoden)
+                        Betalningsdatum
                       </Label>
                       <Input
                         type="date"
                         value={paidDate}
                         onChange={(e) => setPaidDate(e.target.value)}
                       />
-                      <p className="text-xs text-muted-foreground">
-                        Vid kontantmetoden räknas momsen för året då betalningen kom in.
-                      </p>
                     </div>
                   )}
                 </>
@@ -1188,18 +1172,9 @@ export default function NyttFakturapaketPage() {
                     </div>
                   </div>
                   <Separator />
-                  <p className="text-xs text-muted-foreground">
-                    Konto{" "}
-                    <Badge
-                      variant="outline"
-                      className="font-mono text-[10px]"
-                    >
-                      {basAccount}
-                    </Badge>
-                  </p>
                   {mode === "historical" && isAlreadyPaid && paidDate && (
                     <p className="text-xs text-green-700 dark:text-green-400">
-                      ✓ Markeras som betald · momsår {paidDate.slice(0, 4)}
+                      ✓ Markeras som betald {paidDate}
                     </p>
                   )}
 
