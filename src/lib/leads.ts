@@ -2,6 +2,8 @@
 // och hur bokade uppdrag och leads fyller kalendern. Rena funktioner.
 
 import type { PipelineStatus, Project } from "@/types/project";
+import type { InvoicePackage } from "@/hooks/use-invoice-packages";
+import { invoiceBasis, isFixedContract } from "@/lib/invoice-draft";
 import { calculateTotalValue } from "@/lib/utils";
 
 export const LEAD_COLUMNS: { id: PipelineStatus; label: string }[] = [
@@ -155,7 +157,125 @@ export function occupancyByMonth(
   });
 }
 
-/** Första månaden där det bokade inte räcker till golvet. */
-export function firstGap(months: OccupancyMonth[], floorPct: number): OccupancyMonth | null {
-  return months.find((m) => m.bookedPct < floorPct) ?? null;
+// ---------------------------------------------------------------------------
+// Betalda månader framåt
+// ---------------------------------------------------------------------------
+
+export interface PaidMonthsInput {
+  projects: Project[];
+  packages: InvoicePackage[];
+  /** Arbetsvecka i timmar = 100 % beläggning */
+  weeklyTarget: number;
+  /** Debiterbara timmar per månad vid full beläggning, frånvaro borträknad */
+  fullTimeHours: number;
+  /** Förmedlingsprovision, 0–1 */
+  commissionRate: number;
+  /** Bolagets kostnad en snittmånad */
+  monthlyCost: number;
+  startMonth: string;
+  count: number;
+}
+
+export interface PaidMonth extends OccupancyMonth {
+  /** Intäkt efter provision från bokade uppdrag */
+  income: number;
+  /** Samlat överskott i antal månadskostnader, negativt = pengar saknas */
+  paidAhead: number;
+  /** Samma, om alla öppna leads blir av */
+  paidAheadWithLeads: number;
+}
+
+/** Intäkt efter provision per månad för ett uppdrag, med uppdragets egna priser. */
+function monthlyNet(p: Project, input: PaidMonthsInput): number[] {
+  const target = input.weeklyTarget > 0 ? input.weeklyTarget : 40;
+  const [y, m] = input.startMonth.split("-").map(Number);
+  const months = Array.from({ length: input.count }, (_, i) => ({
+    first: Date.UTC(y, m - 1 + i, 1),
+    last: Date.UTC(y, m + i, 0),
+  }));
+  const from = months[0].first;
+  const end = utc(p.endDate);
+
+  // Fastpris och tillägg som redan fakturerats är pengar i kassan, inte
+  // kommande intäkt. Bara det som återstår räknas.
+  const basis = invoiceBasis({
+    project: p,
+    timeEntries: [],
+    packages: input.packages,
+    periodStart: "",
+    periodEnd: p.endDate,
+    brokerCommissionRate: input.commissionRate,
+  });
+  const fixed = basis.fixedRemainingGross;
+  const fixedStart = Math.max(from, utc(p.startDate));
+  const fixedDays = weekdays(fixedStart, end);
+  const hourly = !isFixedContract(p);
+
+  return months.map(({ first, last }, i) => {
+    let gross = 0;
+    if (hourly) {
+      const total = weekdays(first, last);
+      for (const l of loads(p)) {
+        const share =
+          (weekdays(Math.max(first, l.start), Math.min(last, l.end)) / total) *
+          (l.hours / target);
+        gross += share * input.fullTimeHours * basis.hourlyRate;
+      }
+    }
+    if (fixed > 0) {
+      if (fixedDays > 0)
+        gross +=
+          (fixed * weekdays(Math.max(first, fixedStart), Math.min(last, end))) /
+          fixedDays;
+      else if (i === 0) gross += fixed; // uppdraget är slut men inte fakturerat
+    }
+    for (const a of basis.openAddOns) {
+      const day = Math.max(from, utc(a.date));
+      if (day >= first && day <= last) gross += Number(a.price) || 0;
+    }
+    return gross * (1 - basis.commissionRate);
+  });
+}
+
+/**
+ * Hur många månader som är betalda i förväg. Varje månads intäkt betalar
+ * månadens kostnader, och det som blir över samlas till kommande månader.
+ */
+export function paidMonths(input: PaidMonthsInput): PaidMonth[] {
+  const sum = (projects: Project[]) => {
+    const all = projects.map((p) => monthlyNet(p, input));
+    return (i: number) => all.reduce((s, months) => s + months[i], 0);
+  };
+  const booked = sum(input.projects.filter((p) => p.status === "aktiv"));
+  const leads = sum(input.projects.filter(isOpenLead));
+
+  let balance = 0;
+  let balanceWithLeads = 0;
+  return occupancyByMonth(
+    input.projects,
+    input.weeklyTarget,
+    input.startMonth,
+    input.count
+  ).map((o, i) => {
+    const income = booked(i);
+    balance += income - input.monthlyCost;
+    balanceWithLeads += income + leads(i) - input.monthlyCost;
+    return {
+      ...o,
+      income,
+      paidAhead: balance / input.monthlyCost,
+      paidAheadWithLeads: balanceWithLeads / input.monthlyCost,
+    };
+  });
+}
+
+// En krona hit eller dit ska inte flytta månaden
+const COVERED = -0.0005;
+
+/** Index för första månaden som inte är fullt betald, eller -1. */
+export function firstUnpaid(
+  months: PaidMonth[],
+  key: "paidAhead" | "paidAheadWithLeads" = "paidAhead"
+): number {
+  return months.findIndex((m) => m[key] < COVERED);
 }

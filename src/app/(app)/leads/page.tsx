@@ -5,7 +5,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { LeadCard } from "@/components/leads/lead-card";
 import { LeadDialog, type LeadDialogMode } from "@/components/leads/lead-dialog";
-import { OccupancyOutlook } from "@/components/leads/occupancy-outlook";
+import { PaidMonthsOutlook } from "@/components/leads/paid-months-outlook";
+import { useInvoicePackages } from "@/hooks/use-invoice-packages";
 import { useProjects, useUpdateProject } from "@/hooks/use-projects";
 import { useSettings } from "@/hooks/use-settings";
 import { getSafeSettings } from "@/lib/settings";
@@ -25,6 +26,7 @@ const EMPTY_TEXT: Record<PipelineStatus, string> = {
 export default function LeadsPage() {
   const { data: projects = [], isLoading, isError } = useProjects();
   const { data: settingsData } = useSettings();
+  const { data: packages } = useInvoicePackages();
   const settings = useMemo(() => getSafeSettings(settingsData), [settingsData]);
   const update = useUpdateProject();
 
@@ -107,7 +109,14 @@ export default function LeadsPage() {
         }
       />
 
-      <OccupancyOutlook projects={projects} settings={settings} today={today} />
+      {settingsData && packages && (
+        <PaidMonthsOutlook
+          projects={projects}
+          packages={packages}
+          settings={settings}
+          today={today}
+        />
+      )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" onDragEnd={endDrag}>
         {columns.map((c) => (
