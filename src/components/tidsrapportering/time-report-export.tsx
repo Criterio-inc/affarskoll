@@ -29,23 +29,10 @@ import { useCustomers } from "@/hooks/use-customers";
 import { useTimeEntries } from "@/hooks/use-time-entries";
 import { useSettings } from "@/hooks/use-settings";
 import { getSafeSettings } from "@/lib/settings";
-import { isBillableCategory } from "@/types/project";
+import { isBillableCategory, WORK_CATEGORY_LABELS } from "@/types/project";
+import { createTimeReportDoc } from "@/lib/time-report-pdf";
 import { projectBelongsToCustomer } from "@/lib/utils";
 import { toast } from "sonner";
-
-// Gemensam sidfot: bolagstext till vänster, genereringsdatum till höger
-// på A4-botten (sidbredd 210 mm).
-function drawReportFooter(doc: any, footerText: string) {
-  doc.setFontSize(8);
-  doc.setFont(undefined as any, "normal");
-  if (footerText) doc.text(footerText, 20, 287);
-  doc.text(
-    `Genererad: ${new Date().toLocaleDateString("sv-SE")}`,
-    190,
-    287,
-    { align: "right" }
-  );
-}
 
 function firstOfMonthIso(): string {
   const now = new Date();
@@ -183,73 +170,38 @@ export function TimeReportExportDialog() {
       const { default: jsPDF } = await import("jspdf");
       const { default: autoTable } = await import("jspdf-autotable");
 
-      const doc = new jsPDF();
-
-      doc.setFontSize(20);
-      doc.text(safeSettings.reportHeaderName || safeSettings.companyName, 20, 20);
-      doc.setFontSize(14);
-      doc.text("Tidsrapport", 20, 30);
-
-      doc.setFontSize(10);
-      doc.text(`Period: ${startDate} - ${endDate}`, 20, 45);
-
-      let filterY = 52;
-      if (customerId !== "all") {
-        const customer = customers.find((c) => c.id === customerId);
-        if (customer) {
-          doc.text(`Kund: ${customer.name}`, 20, filterY);
-          filterY += 7;
-        }
-      }
-      if (projectId !== "all") {
-        const project = projects.find((p) => p.id === projectId);
-        if (project) {
-          doc.text(`Projekt: ${project.title}`, 20, filterY);
-          filterY += 7;
-        }
-      }
-
-      const tableBody = periodEntries.map((entry) => {
+      const rows = periodEntries.map((entry) => {
         const project = projects.find((p) => p.id === entry.projectId);
-        return [
-          entry.date,
-          project?.customerName ?? "",
-          project?.title ?? "Okänt projekt",
-          Number(entry.hours).toString(),
-          entry.category,
-          entry.description ?? "",
-          entry.isBillable !== false ? "Ja" : "Nej",
-        ];
+        return {
+          date: entry.date,
+          customer: project?.customerName ?? "",
+          project: project?.title ?? "Okänt projekt",
+          hours: Number(entry.hours),
+          category: WORK_CATEGORY_LABELS[entry.category] ?? entry.category,
+          description: entry.description ?? "",
+          billable: entry.isBillable !== false && isBillableCategory(entry.category),
+        };
       });
 
-      const totalHours = periodEntries.reduce((s, e) => s + Number(e.hours), 0);
-      const billableHours = periodEntries
-        .filter((e) => e.isBillable !== false && isBillableCategory(e.category))
-        .reduce((s, e) => s + Number(e.hours), 0);
-
-      autoTable(doc, {
-        startY: filterY + 1,
-        head: [["Datum", "Kund", "Projekt", "Timmar", "Kategori", "Beskrivning", "Debiterbar"]],
-        body: tableBody,
-        theme: "striped",
-        headStyles: { fillColor: [59, 130, 246] },
-        styles: { fontSize: 8 },
+      const doc = new jsPDF({ unit: "mm", format: "a4" });
+      createTimeReportDoc(doc, autoTable, {
+        heading: safeSettings.reportHeaderName || safeSettings.companyName,
+        footer: safeSettings.reportFooter,
+        startDate,
+        endDate,
+        rows,
+        totalHours: rows.reduce((s, r) => s + r.hours, 0),
+        billableHours: rows
+          .filter((r) => r.billable)
+          .reduce((s, r) => s + r.hours, 0),
       });
-
-      const summaryY = (doc as any).lastAutoTable.finalY + 10;
-      doc.setFontSize(11);
-      doc.setFont(undefined as any, "bold");
-      doc.text(`Total timmar: ${totalHours}`, 20, summaryY);
-      doc.text(`Debiterbar tid: ${billableHours}`, 20, summaryY + 7);
-
-      drawReportFooter(doc, safeSettings.reportFooter);
 
       doc.save(`tidsrapport${fileSuffix()}-${startDate}-${endDate}.pdf`);
       toast.success("Tidsrapport PDF exporterad");
     } catch {
       toast.error("Kunde inte generera PDF");
     }
-  }, [startDate, endDate, customerId, projectId, getFilteredEntries, fileSuffix, customers, projects, safeSettings]);
+  }, [startDate, endDate, getFilteredEntries, fileSuffix, projects, safeSettings]);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>

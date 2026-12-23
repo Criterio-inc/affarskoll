@@ -515,12 +515,6 @@ export default function ResorPage() {
         }
       }
 
-      doc.setFontSize(8);
-      doc.text(
-        `Genererad ${new Date().toLocaleDateString("sv-SE")}`,
-        20,
-        290
-      );
       const fileLabel =
         selectedInView.length > 0
           ? "urval"
