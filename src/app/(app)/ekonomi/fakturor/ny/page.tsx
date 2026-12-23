@@ -43,26 +43,22 @@ import {
 import { useSettings } from "@/hooks/use-settings";
 import { getSafeSettings } from "@/lib/settings";
 import { formatCurrency } from "@/lib/utils";
-import {
-  isBillableCategory,
-  WORK_CATEGORY_LABELS,
-  type WorkCategory,
-} from "@/types/project";
 import { InvoiceLinesEditor } from "@/components/ekonomi/invoice-lines-editor";
 import { Checkbox } from "@/components/ui/checkbox";
+import { ADD_ON_DEFAULTS } from "@/lib/add-ons";
 import {
-  ADD_ON_DEFAULTS,
-  addOnLineText,
-  addOnsTotal,
-  invoicedAddOnMap,
-  projectAddOns,
-} from "@/lib/add-ons";
+  addDays,
+  buyerSnapshot,
+  defaultBuyer,
+  invoiceBasis,
+  invoiceLinesFor,
+  invoiceTextFor,
+  timeReportSnapshot,
+} from "@/lib/invoice-draft";
 import {
   type InvoiceLine,
   sumLines,
   round2,
-  newLineId,
-  compactDate,
   INVOICE_NUMBER_START,
   INVOICE_NUMBER_STEP,
 } from "@/types/invoice";
@@ -129,43 +125,50 @@ export default function NyttFakturapaketPage() {
     [customers, customerId]
   );
 
-  // Tidsposter som redan ingår i en annan faktura för projektet — skydd mot
-  // dubbelfakturering (krediterade paket räknas inte).
-  const alreadyInvoicedIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const pkg of existingPackages) {
-      if (pkg.projectId !== projectId || pkg.status === "krediterad") continue;
-      for (const id of pkg.linkedTimeEntryIds ?? []) ids.add(id);
-    }
-    return ids;
-  }, [existingPackages, projectId]);
+  // Tillägg som bockats i eller ur för hand. null = förvalet, alltså de som
+  // hålls senast periodens slut.
+  const [pickedAddOnIds, setPickedAddOnIds] = useState<string[] | null>(null);
 
-  // Debiterbara tidsposter i perioden (current mode)
-  const billableInPeriod = useMemo(() => {
-    if (mode !== "current" || !projectId || !periodStart || !periodEnd)
-      return [];
-    return timeEntries.filter(
-      (e) =>
-        e.projectId === projectId &&
-        e.date >= periodStart &&
-        e.date <= periodEnd &&
-        e.isBillable !== false &&
-        isBillableCategory(e.category)
-    );
-  }, [timeEntries, projectId, periodStart, periodEnd, mode]);
-
-  const matchingTimeEntries = useMemo(
-    () => billableInPeriod.filter((e) => !alreadyInvoicedIds.has(e.id)),
-    [billableInPeriod, alreadyInvoicedIds]
-  );
-
-  const excludedHours = useMemo(
+  // Underlaget (timmar, fastpris, tillägg, provision) räknas av samma
+  // funktion som månadsutkasten.
+  const basis = useMemo(
     () =>
-      billableInPeriod
-        .filter((e) => alreadyInvoicedIds.has(e.id))
-        .reduce((s, e) => s + Number(e.hours), 0),
-    [billableInPeriod, alreadyInvoicedIds]
+      mode === "current" && project
+        ? invoiceBasis({
+            project,
+            timeEntries,
+            packages: existingPackages,
+            periodStart,
+            periodEnd,
+            brokerCommissionRate,
+            selectedAddOnIds: pickedAddOnIds ?? undefined,
+          })
+        : null,
+    [
+      mode,
+      project,
+      timeEntries,
+      existingPackages,
+      periodStart,
+      periodEnd,
+      brokerCommissionRate,
+      pickedAddOnIds,
+    ]
   );
+  const matchingTimeEntries = basis?.entries ?? [];
+  const totalHours = basis?.totalHours ?? 0;
+  const excludedHours = basis?.excludedHours ?? 0;
+  const hourlyRate = basis?.hourlyRate ?? 0;
+  const fixedTotal = basis?.fixedTotal ?? 0;
+  const fixedAlreadyInvoicedGross = basis?.fixedAlreadyInvoicedGross ?? 0;
+  const fixedRemainingGross = basis?.fixedRemainingGross ?? 0;
+  const includesFixed = basis?.includesFixed ?? false;
+  const openAddOns = basis?.openAddOns ?? [];
+  const selectedAddOnIds = (basis?.selectedAddOns ?? []).map((a) => a.id);
+  const grossAmount = basis?.grossAmount ?? 0;
+  const brokerCommissionAmount = basis?.commissionAmount ?? 0;
+  const theoreticalAmount = basis?.theoreticalAmount ?? 0;
+  const isBrokerExempt = project?.brokerCommissionExempt === true;
 
   // Vald köpare (fakturamottagare) — förmedlingspartnern eller slutkunden
   const buyer = useMemo(
@@ -182,113 +185,18 @@ export default function NyttFakturapaketPage() {
     return maxNr > 0 ? maxNr + INVOICE_NUMBER_STEP : INVOICE_NUMBER_START;
   }, [existingPackages]);
 
-  const totalHours = matchingTimeEntries.reduce(
-    (s, e) => s + Number(e.hours),
-    0
-  );
-  const hourlyRate = project ? Number(project.hourlyRate ?? 0) : 0;
-
-  const isBrokerExempt = project?.brokerCommissionExempt === true;
-  const effectiveCommissionRate = isBrokerExempt ? 0 : brokerCommissionRate;
-
-  // Fastpriset faktureras i klump (samma regel som prognosen), inte
-  // periodiserat per dag. Det som redan fakturerats av fastpriset på
-  // uppdraget dras av, så att det aldrig föreslås två gånger. Rader för
-  // tilläggstillfällen (addOnId) hör inte till fastpriset.
-  const fixedAlreadyInvoicedGross = useMemo(() => {
-    if (!project) return 0;
-    const net = existingPackages
-      .filter((p) => p.projectId === project.id && p.status !== "krediterad")
-      .reduce((sum, p) => {
-        const lines = p.invoiceLines ?? [];
-        if (lines.length > 0) {
-          return (
-            sum +
-            lines
-              .filter((l) => l.unit === "st" && !l.addOnId)
-              .reduce((s, l) => s + Number(l.quantity) * Number(l.unitPrice), 0)
-          );
-        }
-        // Äldre fakturor utan rader: hela beloppet är fastpris på rena fastprisuppdrag
-        return project.contractType === "blandat"
-          ? sum
-          : sum + Number(p.theoreticalAmount ?? 0);
-      }, 0);
-    return effectiveCommissionRate < 1 ? net / (1 - effectiveCommissionRate) : net;
-  }, [project, existingPackages, effectiveCommissionRate]);
-
-  const fixedTotal = project ? Number(project.fixedPrice ?? 0) : 0;
-  const fixedRemainingGross = Math.max(
-    0,
-    Math.round(fixedTotal - fixedAlreadyInvoicedGross)
-  );
-  // Blandat: fasta delen kommer med först när perioden når uppdragets slut.
-  // Rena fastprisuppdrag: fastpriset kommer med på första fakturan (även i
-  // förväg) och därefter aldrig igen.
-  const includesFixed =
-    !!project &&
-    fixedRemainingGross > 0 &&
-    (project.contractType !== "blandat" ||
-      (!!periodEnd && !!project.endDate && periodEnd >= project.endDate));
-  const fixedGrossOnInvoice = includesFixed ? fixedRemainingGross : 0;
-
-  // Tilläggstillfällen som inte fakturerats än. Förval: de som hålls senast
-  // periodens slut (efterhand). Senare tillfällen kan bockas i för förskott.
-  const invoicedAddOns = useMemo(
-    () => (project ? invoicedAddOnMap(existingPackages, project.id) : new Map()),
-    [project, existingPackages]
-  );
-  const openAddOns = useMemo(
-    () =>
-      projectAddOns(project)
-        .filter((a) => !invoicedAddOns.has(a.id))
-        .sort((a, b) => a.date.localeCompare(b.date)),
-    [project, invoicedAddOns]
-  );
-  const [selectedAddOnIds, setSelectedAddOnIds] = useState<string[]>([]);
-  const [addOnsTouched, setAddOnsTouched] = useState(false);
+  // Förval från länken: ?projectId= (t.ex. "Fakturera tillägg") och, från
+  // månadsutkasten, perioden ?from=&to=
   useEffect(() => {
-    if (addOnsTouched) return;
-    const next = openAddOns
-      .filter((a) => !!periodEnd && a.date <= periodEnd)
-      .map((a) => a.id);
-    // Behåll samma lista när inget ändrats, annars ritas sidan om i en
-    // oändlig slinga medan fakturorna laddas.
-    setSelectedAddOnIds((prev) =>
-      prev.length === next.length && prev.every((id, i) => id === next[i])
-        ? prev
-        : next
-    );
-  }, [openAddOns, periodEnd, addOnsTouched]);
-  const selectedAddOns = openAddOns.filter((a) => selectedAddOnIds.includes(a.id));
-  const addOnsGross = Math.round(addOnsTotal(selectedAddOns));
-
-  // Bruttobelopp = det kunden faktureras (timmar × pris, fastpris, tillägg).
-  // Förmedlingspartnern tar sin provision av detta — konsultbolaget fakturerar nettot.
-  const grossAmount = useMemo(() => {
-    if (mode === "historical") return 0; // ingen teoretisk grund
-    if (!project) return 0;
-    if (
-      project.contractType === "fastpris" ||
-      project.contractType === "fastpris_overtid"
-    ) {
-      return fixedGrossOnInvoice + addOnsGross;
-    }
-    if (project.contractType === "blandat") {
-      return Math.round(fixedGrossOnInvoice + totalHours * hourlyRate) + addOnsGross;
-    }
-    return Math.round(totalHours * hourlyRate) + addOnsGross;
-  }, [project, totalHours, hourlyRate, fixedGrossOnInvoice, addOnsGross, mode]);
-
-  // Förmedlingsprovisionen dras av — men bara om uppdraget inte är undantaget
-  // (vissa uppdrag har provisionen borttagen). Det är nettot som faktureras.
-  const brokerCommissionAmount = Math.round(grossAmount * effectiveCommissionRate);
-  const theoreticalAmount = grossAmount - brokerCommissionAmount;
-
-  // Förval av uppdrag från länken ?projectId= (t.ex. "Fakturera tillägg")
-  useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get("projectId");
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("projectId");
     if (id) setProjectId(id);
+    const from = params.get("from");
+    const to = params.get("to");
+    if (from && to) {
+      setPeriodStart(from);
+      setPeriodEnd(to);
+    }
   }, []);
 
   // Periodförval: innevarande månad (klampad till uppdragets start)
@@ -305,19 +213,7 @@ export default function NyttFakturapaketPage() {
   // Förval av köpare: förmedlingspartnern när uppdraget har provision, annars slutkunden
   useEffect(() => {
     if (mode !== "current" || !project || buyerTouched) return;
-    const brokerName = settings.brokerName.trim().toLowerCase();
-    const broker = brokerName
-      ? customers.find((c) => c.name.toLowerCase().includes(brokerName))
-      : undefined;
-    const projectCustomer = customers.find(
-      (c) =>
-        c.id === project.customerId ||
-        c.name.trim().toLowerCase() ===
-          project.customerName.trim().toLowerCase()
-    );
-    const def = project.brokerCommissionExempt
-      ? projectCustomer ?? broker
-      : broker ?? projectCustomer;
+    const def = defaultBuyer(project, customers, settings.brokerName);
     if (def && def.id !== buyerId) setBuyerId(def.id);
   }, [mode, project, customers, buyerTouched, buyerId, settings.brokerName]);
 
@@ -338,78 +234,31 @@ export default function NyttFakturapaketPage() {
       mode === "current"
         ? Number(paymentTerms) || settings.defaultPaymentTerms
         : settings.defaultPaymentTerms;
-    const d = new Date(issueDate);
-    d.setDate(d.getDate() + days);
-    setDueDate(d.toISOString().slice(0, 10));
+    setDueDate(addDays(issueDate, days));
   }, [issueDate, paymentTerms, mode, dueDateTouched, settings.defaultPaymentTerms]);
 
   // Föreslå fakturarader ur uppdrag + period (tills raderna redigerats)
   useEffect(() => {
-    if (mode !== "current" || !project || linesTouched) return;
+    if (!basis || !project || linesTouched) return;
     if (!periodStart || !periodEnd) return;
-    const netRate = round2(hourlyRate * (1 - effectiveCommissionRate));
-    const fixedNet = round2(fixedGrossOnInvoice * (1 - effectiveCommissionRate));
-    const isFixed =
-      project.contractType === "fastpris" ||
-      project.contractType === "fastpris_overtid";
-    const next: InvoiceLine[] = [];
-    if (fixedNet > 0)
-      next.push({
-        id: newLineId(),
-        description:
-          project.contractType === "blandat"
-            ? "Konsultuppdrag (fast del)"
-            : "Konsultuppdrag (fastpris)",
-        quantity: 1,
-        unit: "st",
-        unitPrice: fixedNet,
-      });
-    // Timrad: alltid på timpris/blandat, utom när fakturan bara gäller tillägg
-    if (!isFixed && (totalHours > 0 || selectedAddOns.length === 0))
-      next.push({
-        id: newLineId(),
-        description: "Konsultuppdrag",
-        quantity: round2(totalHours),
-        unit: "timmar",
-        unitPrice: netRate,
-      });
-    for (const a of selectedAddOns)
-      next.push({
-        id: newLineId(),
-        description: addOnLineText(a),
-        quantity: 1,
-        unit: "st",
-        unitPrice: round2(a.price * (1 - effectiveCommissionRate)),
-        addOnId: a.id,
-      });
-    setLines(next);
+    setLines(invoiceLinesFor(project, basis));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, project, linesTouched, periodStart, periodEnd, totalHours, hourlyRate, effectiveCommissionRate, fixedGrossOnInvoice, selectedAddOnIds]);
+  }, [project, linesTouched, periodStart, periodEnd, totalHours, hourlyRate, basis?.commissionRate, includesFixed, fixedRemainingGross, selectedAddOnIds.join()]);
 
   // Fritextraden: börja från förra fakturans text för uppdraget (byt period),
   // annars en enkel mall med slutkund + period.
   useEffect(() => {
     if (mode !== "current" || !project || invoiceTextTouched) return;
     if (!periodStart || !periodEnd) return;
-    const periodText = `${compactDate(periodStart)} - ${compactDate(periodEnd)}`;
-    const prev = [...existingPackages]
-      .filter((p) => p.projectId === project.id && p.invoiceText)
-      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0];
-    if (prev?.invoiceText && /\d{6}\s*-\s*\d{6}/.test(prev.invoiceText)) {
-      setInvoiceText(prev.invoiceText.replace(/\d{6}\s*-\s*\d{6}/, periodText));
-    } else {
-      setInvoiceText(
-        `${project.customerName}, under perioden ${periodText}`
-      );
-    }
+    setInvoiceText(
+      invoiceTextFor(project, existingPackages, periodStart, periodEnd)
+    );
   }, [mode, project, invoiceTextTouched, periodStart, periodEnd, existingPackages]);
 
   // I historiskt läge: default paidDate = issueDate + 30
   useEffect(() => {
     if (mode === "historical" && isAlreadyPaid && issueDate && !paidDate) {
-      const d = new Date(issueDate);
-      d.setDate(d.getDate() + 30);
-      setPaidDate(d.toISOString().slice(0, 10));
+      setPaidDate(addDays(issueDate, 30));
     }
   }, [mode, isAlreadyPaid, issueDate, paidDate]);
 
@@ -506,31 +355,13 @@ export default function NyttFakturapaketPage() {
           ? {
               assignInvoiceNumber: true,
               invoiceLines: lines,
-              buyerName: buyer?.name ?? null,
-              buyerDetails: {
-                orgNumber: buyer?.orgNumber ?? null,
-                street: buyer?.invoiceStreet ?? null,
-                postalCode: buyer?.invoicePostalCode ?? null,
-                city: buyer?.invoiceCity ?? null,
-                country: buyer?.invoiceCountry ?? "Sverige",
-                reference: reference.trim() || null,
-                deliveryAddress: buyer?.deliveryAddress ?? null,
-              },
+              ...buyerSnapshot(buyer, reference),
               invoiceText: invoiceText.trim() || null,
               paymentTermsDays:
                 Number(paymentTerms) || settings.defaultPaymentTerms,
               // Frys tidrapportbilagan vid skapandet — PDF:en ska återskapas
               // identiskt även om tidsposterna ändras i efterhand
-              timeReportSnapshot: [...matchingTimeEntries]
-                .sort((a, b) => (a.date < b.date ? -1 : 1))
-                .map((e) => ({
-                  date: e.date,
-                  hours: Number(e.hours),
-                  text:
-                    e.description?.trim() ||
-                    WORK_CATEGORY_LABELS[e.category as WorkCategory] ||
-                    e.category,
-                })),
+              timeReportSnapshot: timeReportSnapshot(matchingTimeEntries),
             }
           : {}),
       });
@@ -552,7 +383,10 @@ export default function NyttFakturapaketPage() {
     }
   }
 
-  const activeProjects = projects.filter((p) => p.status === "aktiv");
+  // Avslutade uppdrag visas bara när de valts via en länk (sista fakturan)
+  const activeProjects = projects.filter(
+    (p) => p.status === "aktiv" || p.id === projectId
+  );
 
   return (
     <div className="space-y-6">
@@ -631,7 +465,7 @@ export default function NyttFakturapaketPage() {
                     value={projectId}
                     onValueChange={(v) => {
                       setProjectId(v);
-                      setAddOnsTouched(false);
+                      setPickedAddOnIds(null);
                       setLinesTouched(false);
                     }}
                   >
@@ -730,12 +564,13 @@ export default function NyttFakturapaketPage() {
                                 <Checkbox
                                   checked={checked}
                                   onCheckedChange={(v) => {
-                                    setAddOnsTouched(true);
                                     setLinesTouched(false);
-                                    setSelectedAddOnIds((prev) =>
+                                    setPickedAddOnIds(
                                       v
-                                        ? [...prev, a.id]
-                                        : prev.filter((x) => x !== a.id)
+                                        ? [...selectedAddOnIds, a.id]
+                                        : selectedAddOnIds.filter(
+                                            (x) => x !== a.id
+                                          )
                                     );
                                   }}
                                 />

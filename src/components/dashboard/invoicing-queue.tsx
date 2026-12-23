@@ -121,7 +121,7 @@ export function InvoicingQueue({ projects, timeEntries }: InvoicingQueueProps) {
             Faktureringskö
           </CardTitle>
           <Button variant="ghost" size="sm" asChild>
-            <Link href="/ekonomi/fakturor/ny">
+            <Link href="/ekonomi/fakturor">
               <ArrowRight className="h-3 w-3 mr-1" />
               Skapa faktura
             </Link>

@@ -24,6 +24,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { useInvoicePackages } from "@/hooks/use-invoice-packages";
+import { MonthlyInvoices } from "@/components/ekonomi/monthly-invoices";
 import { formatCurrency } from "@/lib/utils";
 
 type StatusFilter = "alla" | "utkast" | "skickad" | "betald" | "krediterad";
@@ -91,6 +92,8 @@ export default function FakturaListaPage() {
 
   return (
     <div className="space-y-4">
+      <MonthlyInvoices />
+
       {/* Header med filter och knapp */}
       <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between">
         <Tabs

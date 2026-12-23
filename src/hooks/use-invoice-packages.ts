@@ -110,9 +110,8 @@ export function useCreateInvoicePackage() {
       if (!res.ok) throw new Error("Kunde inte skapa fakturapaket");
       return res.json();
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["invoice-packages"] });
-    },
+    // Returnera löftet: anropet är klart först när listan är omladdad
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["invoice-packages"] }),
   });
 }
 
