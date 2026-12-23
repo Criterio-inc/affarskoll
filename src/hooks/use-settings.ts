@@ -28,8 +28,7 @@ export function useUpdateSettings() {
       if (!res.ok) throw new Error("Kunde inte spara inställningar");
       return res.json();
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["settings"] });
-    },
+    // Returnera löftet: klart först när de nya inställningarna är hämtade
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["settings"] }),
   });
 }

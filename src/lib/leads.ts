@@ -172,6 +172,10 @@ export interface PaidMonthsInput {
   commissionRate: number;
   /** Bolagets kostnad en snittmånad */
   monthlyCost: number;
+  /** Pengar som finns vid start, 0 = räkna bara kommande intäkter */
+  opening?: number;
+  /** Uttag ur bolaget, t.ex. utdelning. month = YYYY-MM */
+  withdrawals?: { month: string; amount: number }[];
   startMonth: string;
   count: number;
 }
@@ -179,6 +183,8 @@ export interface PaidMonthsInput {
 export interface PaidMonth extends OccupancyMonth {
   /** Intäkt efter provision från bokade uppdrag */
   income: number;
+  /** Uttag under månaden, t.ex. utdelning */
+  withdrawal: number;
   /** Samlat överskott i antal månadskostnader, negativt = pengar saknas */
   paidAhead: number;
   /** Samma, om alla öppna leads blir av */
@@ -249,8 +255,8 @@ export function paidMonths(input: PaidMonthsInput): PaidMonth[] {
   const booked = sum(input.projects.filter((p) => p.status === "aktiv"));
   const leads = sum(input.projects.filter(isOpenLead));
 
-  let balance = 0;
-  let balanceWithLeads = 0;
+  let balance = input.opening ?? 0;
+  let balanceWithLeads = balance;
   return occupancyByMonth(
     input.projects,
     input.weeklyTarget,
@@ -258,11 +264,16 @@ export function paidMonths(input: PaidMonthsInput): PaidMonth[] {
     input.count
   ).map((o, i) => {
     const income = booked(i);
-    balance += income - input.monthlyCost;
-    balanceWithLeads += income + leads(i) - input.monthlyCost;
+    const withdrawal = (input.withdrawals ?? [])
+      .filter((w) => w.month === o.month)
+      .reduce((s, w) => s + w.amount, 0);
+    const out = input.monthlyCost + withdrawal;
+    balance += income - out;
+    balanceWithLeads += income + leads(i) - out;
     return {
       ...o,
       income,
+      withdrawal,
       paidAhead: balance / input.monthlyCost,
       paidAheadWithLeads: balanceWithLeads / input.monthlyCost,
     };

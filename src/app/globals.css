@@ -134,4 +134,8 @@
   button, a, [role="button"] {
     min-height: 44px;
   }
+  /* Reglage och kryssrutor behåller sin form, etiketten är också klickbar */
+  button[role="switch"], button[role="checkbox"] {
+    min-height: 0;
+  }
 }

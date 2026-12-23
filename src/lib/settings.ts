@@ -3,6 +3,13 @@
 
 import type { BufferPlan } from "@/lib/buffer-plan";
 
+/** Utdelning som beslutas på årsstämman och betalas under Q1. */
+export interface PlannedDividend {
+  year: number;
+  month: 1 | 2 | 3;
+  amount: number;
+}
+
 export interface AppSettings {
   // Business parameters
   // Förmedlingspartner (mellanhand som tar provision på uppdragen).
@@ -81,6 +88,10 @@ export interface AppSettings {
   cashBuffer: number;
   // Buffertkalkylen (Fakturor → Buffert). null = inte ifylld ännu.
   bufferPlan: BufferPlan | null;
+
+  // Diagrammet "betalda månader" på Leads
+  plannedDividends: PlannedDividend[];
+  outlookIncludesCash: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -132,6 +143,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   homeBaseLabel: 'Hemmet',
   cashBuffer: 0,
   bufferPlan: null,
+  plannedDividends: [],
+  outlookIncludesCash: false,
 };
 
 /**
